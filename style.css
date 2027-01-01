@@ -28,11 +28,17 @@ body {
   display: block;
 }
 
-/* زر شفاف فوق رسم السماعة في الزاوية */
-#mute {
+/* النصوص فوق العالم ثلاثي الأبعاد */
+#hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* أزرار شفافة فوق رسم العين والسماعة في الزاوية */
+.corner-button {
   position: absolute;
   top: 0;
-  right: 0;
   width: 12.5%;
   min-width: 44px;
   aspect-ratio: 1;
@@ -43,7 +49,15 @@ body {
   cursor: pointer;
 }
 
-#mute:focus-visible {
+#mute {
+  right: 0;
+}
+
+#view {
+  right: max(12.5%, 44px);
+}
+
+.corner-button:focus-visible {
   outline: 3px solid #ffd27a;
   outline-offset: -4px;
 }

@@ -11,7 +11,9 @@
 <body>
   <main id="stage">
     <canvas id="game" width="360" height="640" aria-label="Sahra Rush game"></canvas>
-    <button id="mute" type="button" aria-label="Mute sound" aria-pressed="false"></button>
+    <canvas id="hud" width="360" height="640" aria-hidden="true"></canvas>
+    <button id="view" class="corner-button" type="button" aria-label="First-person view" aria-pressed="false"></button>
+    <button id="mute" class="corner-button" type="button" aria-label="Mute sound" aria-pressed="false"></button>
   </main>
   <script type="module">
     import { startApp } from "./src/main.js";

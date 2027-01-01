@@ -3,11 +3,14 @@ import { CONFIG, LANES, laneCenter, ramp, speedAt } from "./config.js";
 import { futureX } from "./collision.js";
 
 const STILL_OBSTACLES = ["pothole", "rocks", "truck"];
+// مقدمة الدراجة في حساب الاصطدام
+const PLAYER_TOP = CONFIG.player.y - (CONFIG.player.height * CONFIG.hitboxScale) / 2;
 
 export function createSpawner(random = Math.random) {
   return {
     random,
-    distanceToNextRow: 0,
+    // رقم سالب يعني أن الصفوف الأولى أقرب إلى اللاعب
+    distanceToNextRow: CONFIG.view.firstRowDistance - CONFIG.view.spawnDistance,
     safeLane: CONFIG.player.startLane,
     // الممرات التي يمكن أن يكون فيها اللاعب بعد آخر صف
     openLanes: [...LANES],
@@ -20,32 +23,34 @@ export function spawnItems(spawner, time, speed, dt) {
   spawner.distanceToNextRow -= speed * dt;
   if (spawner.distanceToNextRow > 0) return [];
 
-  const frontY = spawnLine(speed) - spawner.distanceToNextRow;
-  const row = createRow(spawner, time, speed, frontY);
-  spawner.distanceToNextRow += rowSpacing(row, time, speed);
+  const frontY = CONFIG.player.y - CONFIG.view.spawnDistance - spawner.distanceToNextRow;
+  const arrival = arrivalTime(time, frontY);
+  const row = createRow(spawner, time, arrival, frontY);
+  spawner.distanceToNextRow += rowSpacing(row, arrival);
   return row;
 }
 
-// الصفوف تبدأ فوق الأفق حتى يظهر التحذير قبل الجمل
-function spawnLine(speed) {
-  return CONFIG.view.horizon - speed * CONFIG.camel.warningSeconds;
+// متى يصل الصف إلى الدراجة؟ الطريق يسرع أثناء ذلك
+function arrivalTime(time, frontY) {
+  const distance = PLAYER_TOP - frontY;
+  const halfWay = distance / speedAt(time) / 2;
+  return time + distance / speedAt(time + halfWay);
 }
 
 // المسافة بين بداية صف وبداية الصف التالي
-function rowSpacing(row, time, speed) {
+function rowSpacing(row, arrival) {
   const longest = Math.max(...row.map((item) => item.height));
-  return longest + CONFIG.player.height + gapSeconds(time) * speed;
+  return longest + CONFIG.player.height + gapSeconds(arrival) * speedAt(arrival);
 }
 
 function gapSeconds(time) {
   return ramp(CONFIG.spawn.gapSeconds.start, CONFIG.spawn.gapSeconds.end, time);
 }
 
-function createRow(spawner, time, speed, frontY) {
+function createRow(spawner, time, arrival, frontY) {
   const previousLane = spawner.safeLane;
   spawner.safeLane = chooseSafeLane(spawner.random, previousLane);
-  const seconds = dodgeSeconds(time, speed);
-  const blocked = chooseBlockedLanes(spawner, previousLane, time, seconds);
+  const blocked = chooseBlockedLanes(spawner, previousLane, arrival);
   const obstacles = createObstacles(spawner.random, blocked, frontY);
   spawner.openLanes = lanesAfterRow(obstacles, blocked);
   return [...obstacles, ...createPickup(spawner, time, frontY)];
@@ -57,15 +62,16 @@ function chooseSafeLane(random, previousLane) {
 }
 
 // يغلق ممرا أو ممرين، ثم يفتح ممرا إذا كان الصف غير عادل
-function chooseBlockedLanes(spawner, previousLane, time, seconds) {
+function chooseBlockedLanes(spawner, previousLane, arrival) {
   const { random, safeLane, openLanes } = spawner;
   const others = LANES.filter((lane) => lane !== safeLane);
   if (random() < 0.5) others.reverse();
   // نغلق الممر السابق أولا حتى لا يبقى اللاعب في مكانه
   others.sort((a, b) => Math.abs(a - previousLane) - Math.abs(b - previousLane));
   const { start, end } = CONFIG.spawn.twoLanesChance;
-  const count = random() < ramp(start, end, time) ? 2 : 1;
+  const count = random() < ramp(start, end, arrival) ? 2 : 1;
   const blocked = others.slice(0, count);
+  const seconds = dodgeSeconds(arrival);
   while (!isFairRow(openLanes, freeLanes(blocked), seconds)) blocked.pop();
   return blocked;
 }
@@ -88,17 +94,15 @@ export function canReach(from, to, seconds) {
   return reactionSeconds + steps * secondsPerLane <= seconds;
 }
 
-// الوقت المتاح للاعب، والطريق يكون أسرع عند وصول الصف
-function dodgeSeconds(time, speed) {
-  const travelSeconds = CONFIG.camel.warningSeconds + visibleSeconds(speed);
-  const arrivalSpeed = speedAt(time + travelSeconds);
-  return Math.min(gapSeconds(time), visibleSeconds(arrivalSpeed));
+// الوقت المتاح للاعب عند وصول الصف
+function dodgeSeconds(arrival) {
+  return Math.min(gapSeconds(arrival), visibleSeconds(speedAt(arrival)));
 }
 
-// الوقت بين ظهور العائق ووصوله إلى الدراجة
+// الوقت بين خط الأفق والدراجة
+// اللاعب يرى أبعد من ذلك، لكن الجمل يبدأ المشي هنا
 export function visibleSeconds(speed) {
-  const playerTop = CONFIG.player.y - (CONFIG.player.height * CONFIG.hitboxScale) / 2;
-  return (playerTop - CONFIG.view.horizon) / speed;
+  return (PLAYER_TOP - CONFIG.view.horizon) / speed;
 }
 
 // الجمل يتحرك، لذلك يمكن أن يكون اللاعب في أي ممر بعده
@@ -137,7 +141,7 @@ export function createItem(kind, lane, frontY) {
   return { kind, x: laneCenter(lane), y: frontY - height / 2, width, height };
 }
 
-// هل دخل الشيء إلى الجزء الظاهر من الطريق؟
+// هل وصل الشيء إلى خط الأفق؟ الجمل يبدأ المشي هنا
 export function isVisible(item) {
   return item.y + item.height / 2 >= CONFIG.view.horizon;
 }
@@ -153,9 +157,10 @@ export function moveItems(items, speed, dt) {
   }
 }
 
-// يحذف الأشياء التي خرجت من أسفل الشاشة
+// يحذف الأشياء التي أصبحت خلف الكاميرا
 export function removePassed(items) {
-  return items.filter((item) => item.y - item.height / 2 < CONFIG.view.height);
+  const end = CONFIG.player.y + CONFIG.view.behindDistance;
+  return items.filter((item) => item.y - item.height / 2 < end);
 }
 
 function pick(random, list) {

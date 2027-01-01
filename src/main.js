@@ -4,7 +4,9 @@ import * as rider from "./player.js";
 import { findCrash, hasReached, isBehind, isNearMiss, isObstacle, touches } from "./collision.js";
 import { createSpawner, moveItems, removePassed, spawnItems } from "./spawner.js";
 import { attachInput } from "./input.js";
-import { addPopup, createEffects, emitDust, fitCanvas, render, showCrash, updateEffects } from "./render.js";
+import {
+  addPopup, createEffects, createScreen, emitDust, fitScreen, render, showCrash, updateEffects,
+} from "./render.js";
 import { createAudio, playSound, setMotor, setMuted, unlockAudio } from "./audio.js";
 
 // ---------- قواعد اللعب، بدون رسم ----------
@@ -92,47 +94,60 @@ function createApp() {
     overSeconds: 0,
     effects: createEffects(),
     audio: createAudio(),
+    // blend من 0 (خلف الدراجة) إلى 1 (عيون السائق)
+    riderView: { isOn: false, blend: 0 },
     // اللاعب قد يطلب من جهازه حركة أقل
     motion: window.matchMedia("(prefers-reduced-motion: reduce)"),
   };
 }
 
 export function startApp() {
-  const canvas = document.getElementById("game");
-  const ctx = canvas.getContext("2d");
+  const screen = createScreen(document.getElementById("game"), document.getElementById("hud"));
   const app = createApp();
+
+  const muteButton = document.getElementById("mute");
+  const viewButton = document.getElementById("view");
+  const toggleView = () => {
+    app.riderView.isOn = !app.riderView.isOn;
+    viewButton.setAttribute("aria-pressed", String(app.riderView.isOn));
+  };
+  const toggleMute = () => {
+    setMuted(app.audio, !app.audio.muted);
+    muteButton.setAttribute("aria-pressed", String(app.audio.muted));
+  };
 
   attachInput(window, {
     onMove: (direction) => move(app, direction),
     onTap: (direction) => (app.state === "playing" ? move(app, direction) : confirm(app)),
     onConfirm: () => confirm(app),
     onPause: () => togglePause(app),
+    onView: toggleView,
   });
   window.addEventListener("blur", () => pause(app));
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) pause(app);
   });
-  attachMuteButton(app, document.getElementById("mute"));
-  runLoop(app, canvas, ctx);
+  attachButton(muteButton, toggleMute);
+  attachButton(viewButton, toggleView);
+  runLoop(app, screen);
 }
 
-function attachMuteButton(app, button) {
+function attachButton(button, toggle) {
   button.addEventListener("click", (event) => {
-    setMuted(app.audio, !app.audio.muted);
-    button.setAttribute("aria-pressed", String(app.audio.muted));
+    toggle();
     // بعد الفأرة أو اللمس يرجع زر المسافة للعبة
     if (event.detail > 0) button.blur();
   });
 }
 
-function runLoop(app, canvas, ctx) {
+function runLoop(app, screen) {
   let last = performance.now();
   const frame = (now) => {
     const dt = Math.min(Math.max((now - last) / 1000, 0), CONFIG.loop.maxDelta);
     last = now;
     update(app, dt);
-    fitCanvas(canvas);
-    render(ctx, toView(app));
+    fitScreen(screen);
+    render(screen, toView(app));
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
@@ -141,13 +156,28 @@ function runLoop(app, canvas, ctx) {
 // ما يحتاجه ملف الرسم فقط
 function toView(app) {
   const { state, game, best, effects, overSeconds } = app;
-  return { state, game, best, effects, overSeconds, muted: app.audio.muted, calm: app.motion.matches };
+  const { isOn, blend } = app.riderView;
+  return {
+    state, game, best, effects, overSeconds, riderBlend: blend, isRiderView: isOn,
+    muted: app.audio.muted, calm: app.motion.matches,
+  };
 }
 
 function update(app, dt) {
   if (app.state === "gameover") app.overSeconds += dt;
   if (app.state === "playing") play(app, dt);
   if (app.state !== "paused") updateEffects(app.effects, dt);
+  moveCamera(app, dt);
+}
+
+// تنتقل الكاميرا بسرعة بين المكانين
+// بعد الاصطدام ترجع إلى الخلف حتى يرى اللاعب ما حدث
+function moveCamera({ riderView, game, motion }, dt) {
+  const hasCrashed = game.cause !== null && game.cause !== "battery";
+  const goal = riderView.isOn && !hasCrashed ? 1 : 0;
+  const step = motion.matches ? 1 : dt / CONFIG.camera.switchSeconds;
+  const change = Math.min(Math.max(goal - riderView.blend, -step), step);
+  riderView.blend += change;
 }
 
 function play(app, dt) {

@@ -3,7 +3,34 @@
 
 export const CONFIG = {
   // مساحة اللعب
-  view: { width: 360, height: 640, horizon: 90, maxPixelRatio: 3 },
+  // horizon هو الخط الذي يبدأ عنده الجمل المشي، وحساب العدل يبدأ منه أيضا
+  // الأشياء تظهر بعيدا في الضباب وتختفي بعد مرورها خلف الكاميرا
+  view: {
+    width: 360,
+    height: 640,
+    horizon: 90,
+    maxPixelRatio: 3,
+    spawnDistance: 1500,
+    firstRowDistance: 800,
+    behindDistance: 260,
+  },
+
+  // كاميرا خلف الدراجة، وكاميرا من عيون السائق
+  // distance خلف الدراجة، و above الارتفاع، و follow كم تتبع الدراجة بين الممرات
+  // كاميرا السائق أعلى قليلا من رأسه حتى تظهر الحفر في الوقت المناسب
+  camera: {
+    behind: { distance: 350, above: 225, lookAhead: 430, angle: 60, follow: 0.6, near: 40 },
+    rider: { distance: 4, above: 92, lookAhead: 330, angle: 75, follow: 1, near: 10 },
+    far: 12000,
+    switchSeconds: 0.3,
+    riderLean: 0.35,
+  },
+
+  // بداية الضباب ونهايته، بالمسافة من الكاميرا
+  haze: { start: 700, end: 1800 },
+
+  // سرعة الأفق البعيد مقارنة بالطريق
+  parallax: { farDunes: 0.05, farKsar: 0.1, nearDunes: 0.16 },
 
   // الطريق
   road: { left: 60, laneWidth: 80, lanes: 3 },
@@ -23,18 +50,18 @@ export const CONFIG = {
   // حجم منطقة الاصطدام مقارنة بالرسم
   hitboxScale: 0.8,
 
-  // أحجام الرسومات
+  // أحجام الأشياء على الأرض: العرض ثم الطول مع اتجاه الطريق
   sizes: {
-    camel: { width: 62, height: 54 },
-    pothole: { width: 52, height: 34 },
+    camel: { width: 62, height: 36 },
+    pothole: { width: 54, height: 44 },
     rocks: { width: 50, height: 38 },
     truck: { width: 56, height: 110 },
     parcel: { width: 34, height: 34 },
-    battery: { width: 28, height: 38 },
+    battery: { width: 28, height: 28 },
   },
 
-  // الجمل: سهم التحذير يظهر قبل دخوله، ثم يعبر ببطء
-  camel: { warningSeconds: 0.8, crossSeconds: 1.2, chance: 0.5 },
+  // الجمل: سهم التحذير يظهر من بعيد قبل المشي، ثم يعبر ببطء
+  camel: { warningDistance: 1200, crossSeconds: 1.2, chance: 0.5 },
 
   // توزيع الصفوف على الطريق
   spawn: {
@@ -71,9 +98,6 @@ export const CONFIG = {
     shakeSize: 8,
     lean: 0.28,
   },
-
-  // سرعة كل طبقة مقارنة بالطريق
-  parallax: { farDunes: 0.012, ksar: 0.02, nearDunes: 0.035, sideDunes: 0.5 },
 
   // الصوت
   audio: {

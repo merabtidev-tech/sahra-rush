@@ -4,7 +4,7 @@ import { CONFIG } from "./config.js";
 const LEFT = -1;
 const RIGHT = 1;
 
-// handlers: onMove(direction), onTap(direction), onConfirm(), onPause()
+// handlers: onMove(direction), onTap(direction), onConfirm(), onPause(), onView()
 export function attachInput(target, handlers) {
   attachKeyboard(target, handlers);
   attachPointer(target, handlers);
@@ -17,11 +17,12 @@ function keyAction(event) {
   if (code === "ArrowLeft" || code === "KeyA" || key === "a") return "left";
   if (code === "ArrowRight" || code === "KeyD" || key === "d") return "right";
   if (code === "KeyP" || key === "p" || key === "escape") return "pause";
+  if (code === "KeyC" || key === "c") return "view";
   if (key === " " || key === "enter") return "confirm";
   return null;
 }
 
-// زر الصوت له ضغطته الخاصة وليس جزءا من اللعب
+// أزرار الزاوية لها ضغطتها الخاصة وليست جزءا من اللعب
 function isOnButton(event) {
   return event.target instanceof Element && event.target.closest("button") !== null;
 }
@@ -38,6 +39,7 @@ function attachKeyboard(target, handlers) {
     if (action === "right") handlers.onMove(RIGHT);
     if (action === "pause") handlers.onPause();
     if (action === "confirm") handlers.onConfirm();
+    if (action === "view") handlers.onView();
   });
 }
 
